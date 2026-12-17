@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#f5f5f2">
+<title>판단 보드</title>
+<style>
+.viz-root{
+  color-scheme: light;
+  --bg:#f5f5f2; --card:#ffffff; --soft:#f0f0ec; --line:#e4e4df; --track:#ebebe6;
+  --ink:#161616; --ink2:#4a4a4a; --ink3:#7a7a7a;
+  --accent:#2370cd; --accent-soft:#e3effd;
+  --l1:#dc3c3d; --l2:#ef8a6a; --l3:#a3a3a0; --l4:#6aabf1; --l5:#2370cd;
+  --warn:#a45a00; --warn-bg:#fff3dc;
+}
+@media (prefers-color-scheme: dark){
+  :root:where(:not([data-theme="light"])) .viz-root{
+    color-scheme: dark;
+    --bg:#111111; --card:#1b1b1b; --soft:#242424; --line:#303030; --track:#2c2c2c;
+    --ink:#f0f0f0; --ink2:#c2c2c2; --ink3:#8e8e8e;
+    --accent:#4a9af0; --accent-soft:#16304f;
+    --l1:#eb6263; --l2:#e88a6c; --l3:#7d7d7d; --l4:#4a9af0; --l5:#7ab6f5;
+    --warn:#f0b040; --warn-bg:#3a2e12;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:-apple-system,"Apple SD Gothic Neo","Pretendard","Noto Sans KR",system-ui,sans-serif;font-size:16px;line-height:1.6;-webkit-text-size-adjust:100%}
+.viz-root{background:var(--bg);color:var(--ink);min-height:100vh}
+a{color:var(--accent);text-decoration:none}
+button{font:inherit;cursor:pointer}
+.wrap{max-width:760px;margin:0 auto;padding:12px 16px calc(40px + env(safe-area-inset-bottom))}
+header.top{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:6px 2px 10px}
+header.top .ttl{font-size:19px;font-weight:800;letter-spacing:-.3px}
+header.top .st{font-size:12.5px;color:var(--ink3);text-align:right}
+header.top .st button{border:0;background:none;color:var(--accent);padding:0 0 0 6px;font-size:12.5px}
+header.top .st .new{color:var(--accent);font-weight:700}
+.seg{position:sticky;top:0;z-index:5;display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--soft);padding:4px;border-radius:12px;margin-bottom:12px}
+.seg a{text-align:center;padding:8px 0;border-radius:9px;color:var(--ink2);font-weight:700;font-size:15px}
+.seg a.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 10px;margin:0 -16px 4px;padding-left:16px;padding-right:16px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:999px;background:var(--card);border:1px solid var(--line);color:var(--ink);font-weight:600;font-size:14.5px}
+.chip.on{border:2px solid var(--accent);padding:7px 11px}
+.chip .b{font-size:12.5px;font-weight:800;padding:1px 7px;border-radius:999px;background:var(--soft);color:var(--ink2)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px}
+.card h2{font-size:16px;margin:0 0 12px;font-weight:800}
+.card h2 small{font-weight:500;color:var(--ink3);font-size:13px;margin-left:6px}
+.name{font-size:22px;font-weight:800;letter-spacing:-.3px;margin:0}
+.one{color:var(--ink2);margin-top:2px}
+.meta{color:var(--ink3);font-size:13.5px;margin-top:4px}
+.sum{display:flex;align-items:center;gap:16px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.big{font-size:44px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-1px}
+.big small{font-size:16px;color:var(--ink3);font-weight:600;letter-spacing:0;margin-left:2px}
+.verdict{font-weight:700;font-size:15.5px}
+.cov{font-size:13px;color:var(--ink3);margin-top:4px}
+.covbar{height:6px;border-radius:3px;background:var(--track);margin-top:6px;overflow:hidden;max-width:220px}
+.covbar b{display:block;height:100%;border-radius:3px;background:var(--accent)}
+.core{border-left:5px solid var(--l3)}
+.core .q{font-size:13.5px;color:var(--ink3);font-weight:700}
+.core .a{font-size:19px;font-weight:800;margin-top:2px}
+.core .d{color:var(--ink2);font-size:14.5px;margin-top:4px}
+/* 점수 막대 */
+.row{display:grid;grid-template-columns:7.2em 1fr 5.4em;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.row:first-of-type{border-top:0}
+.row .lb{font-weight:700;font-size:15px;line-height:1.3}
+.row .bar{height:12px;border-radius:6px;background:var(--track);position:relative;overflow:hidden}
+.row .bar b{position:absolute;left:0;top:0;bottom:0;border-radius:6px}
+.row .vl{text-align:right;line-height:1.2}
+.row .vl strong{font-size:17px;font-variant-numeric:tabular-nums}
+.row .vl span{display:block;font-size:12px;color:var(--ink3)}
+.row .pend{font-size:13.5px;color:var(--warn);font-weight:700}
+.evs{display:none;padding:2px 0 10px}
+.evs.open{display:block}
+.ev{background:var(--soft);border-radius:10px;padding:10px 12px;margin-top:8px;font-size:14.5px}
+.ev.p{background:var(--warn-bg)}
+.ev .t{font-size:12.5px;color:var(--ink3);margin-bottom:3px}
+.ev .t b{color:var(--ink)}
+.ev q{display:block;color:var(--ink2);font-size:13.5px;margin-top:4px}
+.ev .rule{font-size:12.5px;color:var(--ink3);margin-top:6px}
+.none{margin-top:10px;padding-top:10px;border-top:1px dashed var(--line);font-size:14px;color:var(--ink3)}
+.none b{color:var(--ink2)}
+/* 사람 */
+.pp{border-top:1px solid var(--line);padding:10px 0}
+.pp:first-of-type{border-top:0;padding-top:0}
+.pp .h{display:flex;align-items:center;gap:8px;flex-wrap:wrap;cursor:pointer}
+.pp .h .n{font-weight:800}
+.tag{font-size:12px;padding:1px 8px;border-radius:999px;background:var(--soft);color:var(--ink2);font-weight:600}
+.tag.on{background:var(--accent-soft);color:var(--ink)}
+.pp .more{display:none;margin-top:8px}
+.pp.open .more{display:block}
+.pp .fact{font-size:13.5px;color:var(--ink2)}
+.msgs{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.msg{max-width:90%;padding:8px 11px;border-radius:12px;font-size:14px;white-space:pre-wrap}
+.msg.them{background:var(--soft);align-self:flex-start}
+.msg.me{background:var(--accent-soft);align-self:flex-end}
+.msg i{display:block;font-style:normal;font-size:11.5px;color:var(--ink3)}
+.posts a{display:block;padding:8px 0;border-top:1px solid var(--line);font-weight:600}
+.posts a:first-of-type{border-top:0}
+.posts a span{color:var(--ink3);font-weight:500;font-size:13.5px}
+.hint{font-size:13px;color:var(--ink3)}
+.legend{display:flex;gap:16px;font-size:13px;color:var(--ink2);margin:4px 0 4px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{display:inline-block;width:14px;height:10px;border-radius:3px}
+/* 랭킹 */
+.rk{display:grid;grid-template-columns:1.6em 6.4em 1fr 4.6em;gap:8px;align-items:center;padding:7px 0}
+.rk .n{font-weight:800;color:var(--ink3);text-align:right;font-variant-numeric:tabular-nums}
+.rk .c{font-weight:700;font-size:15px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rk .bar{height:12px;border-radius:6px;background:var(--track);position:relative;overflow:hidden}
+.rk .bar b{position:absolute;left:0;top:0;bottom:0;border-radius:6px}
+.rk .v{text-align:right;line-height:1.15}
+.rk .v strong{font-variant-numeric:tabular-nums}
+.rk .v span{display:block;font-size:11.5px;color:var(--ink3)}
+.rk.dim .bar b{opacity:.4}
+.rk.dim .c{color:var(--ink3)}
+.rk.first .n{color:var(--accent)}
+.grid{display:grid;grid-template-columns:1fr;gap:0 12px}
+@media (min-width:900px){ .wrap.wide{max-width:1180px} .grid{grid-template-columns:1fr 1fr} }
+/* 잠금 */
+.lock{position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px}
+.lock[hidden]{display:none}
+.lock form{width:100%;max-width:340px}
+.lock h1{font-size:20px;margin:0 0 6px}
+.lock p{color:var(--ink3);font-size:14px;margin:0 0 16px}
+.lock input[type=password]{width:100%;font:inherit;font-size:17px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.lock label{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink2);margin:12px 0}
+.lock button{width:100%;padding:12px;border-radius:12px;border:0;background:var(--accent);color:#fff;font-weight:800;font-size:16px}
+.lock .err{color:var(--l1);font-size:14px;min-height:1.4em;margin-top:10px}
+.empty{padding:40px 10px;text-align:center;color:var(--ink3)}
+footer{font-size:12px;color:var(--ink3);padding:4px 4px 0}
+</style>
+</head>
+<body>
+<div class="viz-root">
+  <div class="wrap" id="wrap">
+    <header class="top"><div class="ttl">판단 보드</div><div class="st" id="st">불러오는 중…</div></header>
+    <nav class="seg"><a href="#/company" id="tab-co">회사별</a><a href="#/ranking" id="tab-rk">랭킹</a></nav>
+    <main id="app"><div class="empty">불러오는 중…</div></main>
+    <footer id="foot"></footer>
+  </div>
+  <div class="lock" id="lock" hidden>
+    <form id="lockf" autocomplete="on">
+      <h1>판단 보드</h1>
+      <p>비밀번호를 넣으면 이 기기에서 내용을 풀어 봅니다. 서버에는 암호화된 파일만 있습니다.</p>
+      <input type="text" name="username" value="board" autocomplete="username" hidden>
+      <input type="password" id="pw" placeholder="비밀번호" autocomplete="current-password" required>
+      <label><input type="checkbox" id="remember" checked> 이 기기에서 기억하기</label>
+      <button type="submit" id="unlockBtn">열기</button>
+      <div class="err" id="err"></div>
+    </form>
+  </div>
+</div>
+<script>
+(function(){
+'use strict';
+const $ = s => document.querySelector(s);
+const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = v => v == null ? '–' : (Math.round(v*10)/10).toFixed(1);
+const SHORT = {people:'함께 일할 사람', ownership:'역할·권한', feedback:'피드백 문화', runway:'돈·런웨이', product:'고객·제품', hiring:'채용 검증', hardship:'사람 vs 일', goal_match:'팀 목표 일치', gain:'내가 얻는 것'};
+const short = c => c.short || SHORT[c.id] || c.name;
+const LV = s => Math.min(5, Math.max(1, Math.round(s)));
+const WORD = s => ['', '나쁨', '아쉬움', '보통', '좋음', '아주 좋음'][LV(s)];
+const COL = s => 'var(--l' + LV(s) + ')';
+const STAGE1 = ['재직자', '퇴직자'];
+const HOSTED = location.protocol !== 'file:';
+let lastJson = '', lastCheck = null, flash = false, failed = false;
+
+/* ---------- 계산 ---------- */
+function cellOf(DB, cid, crit, sources){
+  const ev = DB.evidence.filter(e => e.company === cid && e.criterion === crit && (!sources || sources.includes(e.source)));
+  const sc = ev.filter(e => e.score != null && e.score !== '');
+  let ws = 0, s = 0;
+  sc.forEach(e => { const w = (DB.meta.sourceWeights || {})[e.source] ?? 1; ws += w; s += w * Number(e.score); });
+  return { score: ws ? s/ws : null, n: sc.length, pending: ev.length - sc.length, ev: ev.slice().sort((a,b) => String(b.date).localeCompare(String(a.date))) };
+}
+function overallOf(DB, cid){
+  let used = 0, total = 0, s = 0, n = 0;
+  DB.criteria.forEach(c => { total += c.weight; const x = cellOf(DB, cid, c.id); n += x.n; if (x.score != null){ used += c.weight; s += c.weight * x.score; } });
+  return { score: used ? s/used : null, coverage: total ? used/total : 0, n };
+}
+function contactOf(DB, cid){
+  const ps = DB.people.filter(p => p.company === cid);
+  return { total: ps.length, acc: ps.filter(p => p.accepted).length, rep: ps.filter(p => p.replied).length, coffee: ps.filter(p => p.coffee).length };
+}
+function verdict(o){
+  if (o.score == null) return '아직 자료가 없어요';
+  if (o.coverage < 0.4) return '자료가 적어요 · 점수는 참고만';
+  return o.score >= 4 ? '좋은 신호가 많아요' : o.score >= 3 ? '보통이에요' : '주의 신호가 있어요';
+}
+function dday(d){
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d || '')) return '';
+  const n = Math.ceil((new Date(d + 'T23:59:59+09:00') - Date.now()) / 86400000);
+  return n < 0 ? '마감' : (n === 0 ? 'D-day' : 'D-' + n);
+}
+const personName = (DB, pid) => { const p = DB.people.find(x => x.id === pid); return p ? (p.korName ? p.korName + '님' : p.name) : ''; };
+
+/* ---------- 근거 목록 ---------- */
+function evList(DB, c, x){
+  const items = x.ev.map(e => '<div class="ev' + (e.score == null ? ' p' : '') + '"><div class="t">'
+    + (e.score == null ? '<b style="color:var(--warn)">확인 필요</b>' : '<b>' + esc(e.score) + '점 · ' + WORD(e.score) + '</b>')
+    + ' · ' + esc(e.source) + (e.person ? ' ' + esc(personName(DB, e.person)) : '') + ' · ' + esc(e.date) + '</div>'
+    + esc(e.summary) + (e.quote ? '<q>“' + esc(e.quote) + '”</q>' : '') + '</div>').join('');
+  return items + '<div class="ev"><div class="rule"><b>' + esc(c.name) + '</b> — ' + esc(c.desc) + '<br>채점: ' + esc(c.how) + '</div></div>';
+}
+
+/* ---------- n각형(레이더) ---------- */
+function radarCard(DB, cid){
+  const cs = DB.criteria, N = cs.length, W = 360, H = 318, cx = 180, cy = 160, R = 80;
+  const ang = i => -Math.PI/2 + i * 2 * Math.PI / N;
+  const pt = (i, v) => [cx + Math.cos(ang(i)) * R * v / 5, cy + Math.sin(ang(i)) * R * v / 5];
+  const P = a => a.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' ');
+  const me = cs.map(c => cellOf(DB, cid, c.id).score);
+  const avg = cs.map(c => { const vs = DB.companies.map(co => cellOf(DB, co.id, c.id).score).filter(v => v != null); return vs.length ? vs.reduce((a, b) => a + b, 0) / vs.length : null; });
+  let g = '';
+  for (let k = 1; k <= 5; k++) g += '<polygon points="' + P(cs.map((_, i) => pt(i, k))) + '" fill="none" stroke="var(--track)" stroke-width="' + (k === 5 ? 1.6 : 1) + '"/>';
+  cs.forEach((_, i) => { const q = pt(i, 5); g += '<line x1="' + cx + '" y1="' + cy + '" x2="' + q[0].toFixed(1) + '" y2="' + q[1].toFixed(1) + '" stroke="var(--track)"/>'; });
+  const avgP = avg.map((v, i) => v == null ? null : pt(i, v)).filter(Boolean);
+  const meP = me.map((v, i) => v == null ? null : pt(i, v)).filter(Boolean);
+  if (avgP.length >= 3) g += '<polygon points="' + P(avgP) + '" fill="none" stroke="var(--ink3)" stroke-width="1.6" stroke-dasharray="5 4"/>';
+  if (meP.length >= 3) g += '<polygon points="' + P(meP) + '" fill="var(--accent)" fill-opacity=".2" stroke="var(--accent)" stroke-width="2.4" stroke-linejoin="round"/>';
+  else if (meP.length === 2) g += '<polyline points="' + P(meP) + '" fill="none" stroke="var(--accent)" stroke-width="2.4"/>';
+  meP.forEach(q => { g += '<circle cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="4.5" fill="var(--accent)" stroke="var(--card)" stroke-width="2"/>'; });
+  cs.forEach((c, i) => {
+    const q = pt(i, 6.15), dx = q[0] - cx;
+    const anchor = Math.abs(dx) < 10 ? 'middle' : (dx < 0 ? 'end' : 'start');
+    const y = q[1] + (Math.sin(ang(i)) > 0.3 ? 8 : (Math.sin(ang(i)) < -0.3 ? -10 : 0));
+    const v = me[i], hard = c.id === 'hardship';
+    g += '<text x="' + q[0].toFixed(1) + '" y="' + y.toFixed(1) + '" text-anchor="' + anchor + '" font-size="14" font-weight="' + (hard ? 800 : 600) + '" fill="' + (v == null ? 'var(--ink3)' : 'var(--ink)') + '">' + esc(short(c)) + '</text>'
+      + '<text x="' + q[0].toFixed(1) + '" y="' + (y + 16).toFixed(1) + '" text-anchor="' + anchor + '" font-size="13" font-weight="700" fill="' + (v == null ? 'var(--ink3)' : 'var(--accent)') + '">' + (v == null ? '자료 없음' : fmt(v)) + '</text>';
+  });
+  const n = meP.length;
+  return '<div class="card"><h2>한눈에 보기<small>' + N + '각형 · 바깥일수록 좋음</small></h2>'
+    + '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block" role="img" aria-label="기준별 점수 ' + N + '각형">' + g + '</svg>'
+    + '<div class="legend"><span><i style="background:var(--accent);opacity:.6"></i>이 회사</span><span><i style="border-top:2px dashed var(--ink3);height:0;width:16px;background:none"></i>7곳 평균</span></div>'
+    + '<div class="hint">' + (n < 3 ? '점수가 있는 기준이 ' + n + '개라 아직 도형이 작아요. 3개 이상 모이면 면이 그려집니다. ' : '') + '자료가 있는 기준만 이어서 그립니다.</div></div>';
+}
+
+/* ---------- 화면 A: 회사별 ---------- */
+const openRows = {}, openPeople = {};
+function renderCompany(DB, cid){
+  const co = DB.companies.find(c => c.id === cid) || DB.companies[0];
+  cid = co.id;
+  const chips = '<div class="chips">' + DB.companies.map(c => {
+    const o = overallOf(DB, c.id);
+    return '<a class="chip' + (c.id === cid ? ' on' : '') + '" href="#/company/' + esc(c.id) + '">' + esc(c.name.replace(/\(.*\)/, '')) + '<span class="b">' + fmt(o.score) + '</span></a>';
+  }).join('') + '</div>';
+
+  const o = overallOf(DB, cid), k = contactOf(DB, cid);
+  const head = '<div class="card"><h1 class="name">' + esc(co.name) + '</h1><div class="one">' + esc(co.oneLine) + '</div>'
+    + '<div class="meta">' + esc(co.field) + ' · ' + esc(co.headcount) + ' · ' + esc(co.office) + '</div>'
+    + '<div class="sum"><div class="big">' + fmt(o.score) + '<small>/5</small></div><div><div class="verdict">' + verdict(o) + '</div>'
+    + '<div class="cov">자료 ' + Math.round(o.coverage*100) + '% 모임 · 근거 ' + o.n + '개 · 답장 ' + k.rep + '/' + k.total + '명</div>'
+    + '<div class="covbar"><b style="width:' + Math.round(o.coverage*100) + '%"></b></div></div></div></div>';
+
+  // 핵심 기준: 사람 vs 일
+  const hc = DB.criteria.find(c => c.id === 'hardship');
+  let core = '';
+  if (hc){
+    const x = cellOf(DB, cid, 'hardship');
+    const a = x.score == null ? (x.pending ? '아직 모름 · 다시 물어볼 것' : '아직 모름') : (x.score >= 3.5 ? '일이 힘든 쪽 (좋은 신호)' : x.score >= 2.5 ? '반반' : '사람이 힘든 쪽 (주의)');
+    const d = x.ev[0] ? esc(x.ev[0].summary) : '커피챗에서 "업무 자체와 함께 일하는 과정 중 어느 쪽이 더 어려운지"로 확인합니다.';
+    core = '<div class="card core" style="border-left-color:' + (x.score == null ? 'var(--l3)' : COL(x.score)) + '"><div class="q">가장 중요한 질문 · 사람이 힘든가, 일이 힘든가</div><div class="a">' + a + '</div><div class="d">' + d + '</div></div>';
+  }
+
+  // 기준별 막대 (사람 vs 일 제외)
+  const crits = DB.criteria.filter(c => c.id !== 'hardship');
+  const shown = [], missing = [];
+  crits.forEach(c => { const x = cellOf(DB, cid, c.id); (x.score != null || x.pending) ? shown.push([c, x]) : missing.push(c); });
+  const rows = shown.map(([c, x]) => {
+    const key = cid + ':' + c.id;
+    const right = x.score != null
+      ? '<div class="vl"><strong>' + fmt(x.score) + '</strong><span>' + WORD(x.score) + '</span></div>'
+      : '<div class="vl"><span class="pend">확인 필요</span></div>';
+    const bar = x.score != null ? '<div class="bar"><b style="width:' + (x.score/5*100).toFixed(1) + '%;background:' + COL(x.score) + '"></b></div>' : '<div class="bar"></div>';
+    return '<div class="row" data-k="' + esc(key) + '"><div class="lb">' + esc(short(c)) + '</div>' + bar + right + '</div>'
+      + '<div class="evs' + (openRows[key] ? ' open' : '') + '" id="ev-' + esc(key) + '">' + evList(DB, c, x) + '</div>';
+  }).join('');
+  const crit = '<div class="card"><h2>기준별 점수<small>줄을 누르면 근거가 나와요</small></h2>'
+    + (rows || '<div class="hint">아직 점수가 없어요.</div>')
+    + (missing.length ? '<div class="none"><b>아직 자료 없음</b> · ' + missing.map(c => esc(short(c))).join(', ') + '<br>커피챗·면접에서 채웁니다.</div>' : '') + '</div>';
+
+  // 커피챗 vs 면접 (면접 자료가 생기면 표시)
+  const hasInt = DB.evidence.some(e => e.company === cid && e.source === '면접');
+  let cmp = '';
+  if (hasInt){
+    cmp = '<div class="card"><h2>커피챗 vs 면접<small>1.5점 이상 차이 나면 표시</small></h2>' + DB.criteria.map(c => {
+      const a = cellOf(DB, cid, c.id, STAGE1).score, b = cellOf(DB, cid, c.id, ['면접']).score;
+      if (a == null && b == null) return '';
+      const gap = (a != null && b != null && Math.abs(b - a) >= 1.5);
+      return '<div class="row" style="cursor:default"><div class="lb">' + esc(short(c)) + '</div><div>팀원 <b>' + fmt(a) + '</b> · 보드 <b>' + fmt(b) + '</b></div><div class="vl">' + (gap ? '<span class="pend">어긋남</span>' : '') + '</div></div>';
+    }).join('') + '</div>';
+  }
+
+  // 사람
+  const people = DB.people.filter(p => p.company === cid).map(p => {
+    const ms = DB.messages.filter(m => m.person === p.id);
+    const st = p.coffee ? '커피챗 ' + p.coffee : p.replied ? '답장 옴' : p.accepted ? '수락' : '대기';
+    const key = p.id;
+    return '<div class="pp' + (openPeople[key] ? ' open' : '') + '" data-p="' + esc(key) + '"><div class="h"><span class="n">' + esc(p.korName ? p.korName + '님' : p.name) + '</span><span class="tag">' + esc(p.role) + '</span><span class="tag' + (p.replied || p.coffee ? ' on' : '') + '">' + esc(st) + '</span>' + (ms.length ? '<span class="hint">메시지 ' + ms.length + '</span>' : '') + '</div>'
+      + '<div class="more"><div class="fact">' + esc(p.fact) + ' · <a href="' + esc(p.linkedin) + '" target="_blank" rel="noopener noreferrer">LinkedIn</a></div>'
+      + (ms.length ? '<div class="msgs">' + ms.map(m => '<div class="msg ' + (m.frm === '나' ? 'me' : 'them') + '"><i>' + esc(m.frm === '나' ? '나' : personName(DB, p.id)) + ' · ' + esc(m.at) + '</i>' + esc(m.text) + '</div>').join('') + '</div>' : '<div class="hint" style="margin-top:6px">보낸 메모: ' + esc(p.memo) + '</div>')
+      + '</div></div>';
+  }).join('');
+  const ppl = '<div class="card"><h2>연락한 사람<small>누르면 대화가 나와요</small></h2>' + (people || '<div class="hint">아직 없음</div>') + '</div>';
+
+  const posts = (co.postings || []).length ? '<div class="card posts"><h2>공고</h2>' + co.postings.map(p => '<a href="' + esc(p.url) + '" target="_blank" rel="noopener noreferrer">' + esc(p.title) + ' <span>· ' + esc(p.deadline) + (dday(p.deadline) ? ' (' + dday(p.deadline) + ')' : '') + '</span></a>').join('') + '</div>' : '';
+
+  $('#wrap').classList.remove('wide');
+  $('#app').innerHTML = chips + head + radarCard(DB, cid) + core + crit + cmp + ppl + posts;
+  const on = document.querySelector('.chip.on'); if (on && on.scrollIntoView) on.scrollIntoView({ inline: 'center', block: 'nearest' });
+  document.querySelectorAll('.row[data-k]').forEach(r => r.addEventListener('click', () => {
+    const k = r.dataset.k, box = document.getElementById('ev-' + k);
+    openRows[k] = !openRows[k]; box.classList.toggle('open', openRows[k]);
+  }));
+  document.querySelectorAll('.pp .h').forEach(h => h.addEventListener('click', () => {
+    const p = h.parentElement, k = p.dataset.p; openPeople[k] = !openPeople[k]; p.classList.toggle('open', openPeople[k]);
+  }));
+}
+
+/* ---------- 화면 B: 랭킹 ---------- */
+function rankRows(list, opts){
+  let rank = 0, prev = null;
+  return list.map((r, i) => {
+    if (r.score !== prev){ rank = i + 1; prev = r.score; }
+    const dim = opts && opts.dim && r.cov < 0.4;
+    return '<div class="rk' + (dim ? ' dim' : '') + (rank === 1 ? ' first' : '') + '"><div class="n">' + rank + '</div><a class="c" href="#/company/' + esc(r.co.id) + '">' + esc(r.co.name.replace(/\(.*\)/, '')) + '</a>'
+      + '<div class="bar"><b style="width:' + (r.score/5*100).toFixed(1) + '%;background:' + COL(r.score) + '"></b></div>'
+      + '<div class="v"><strong>' + fmt(r.score) + '</strong><span>' + (opts && opts.dim ? '자료 ' + Math.round(r.cov*100) + '%' : WORD(r.score)) + '</span></div></div>';
+  }).join('');
+}
+function renderRanking(DB){
+  const ov = DB.companies.map(co => { const o = overallOf(DB, co.id); return { co, score: o.score, cov: o.coverage, n: o.n }; });
+  const ovScored = ov.filter(r => r.score != null).sort((a,b) => b.score - a.score || b.cov - a.cov);
+  const total = '<div class="card"><h2>종합 순위<small>자료 40% 미만은 흐리게</small></h2>' + rankRows(ovScored, { dim: true })
+    + '<div class="hint" style="margin-top:8px">아직 대부분 공개자료로만 매긴 점수예요. 커피챗 답이 쌓이면 순위가 바뀝니다.</div></div>';
+
+  const cards = [], empty = [];
+  DB.criteria.forEach(c => {
+    const list = DB.companies.map(co => { const x = cellOf(DB, co.id, c.id); return { co, score: x.score, n: x.n, pending: x.pending }; });
+    const sc = list.filter(r => r.score != null).sort((a,b) => b.score - a.score || b.n - a.n);
+    if (!sc.length){ empty.push([c, list.filter(r => r.pending).map(r => r.co.name.replace(/\(.*\)/, ''))]); return; }
+    const rest = list.filter(r => r.score == null);
+    cards.push('<div class="card"><h2>' + esc(short(c)) + (short(c) !== c.name ? '<small>' + esc(c.name) + '</small>' : '') + '</h2>' + rankRows(sc)
+      + (rest.length ? '<div class="none">자료 없음 · ' + rest.map(r => esc(r.co.name.replace(/\(.*\)/, '')) + (r.pending ? '(확인 필요)' : '')).join(', ') + '</div>' : '') + '</div>');
+  });
+  const emptyCard = empty.length ? '<div class="card"><h2>아직 아무 회사도 자료가 없는 기준</h2>' + empty.map(([c, p]) => '<div style="padding:4px 0"><b>' + esc(short(c)) + '</b> <span class="hint">' + esc(c.name) + (p.length ? ' · 확인 필요: ' + esc(p.join(', ')) : '') + '</span></div>').join('') + '</div>' : '';
+
+  $('#wrap').classList.add('wide');
+  $('#app').innerHTML = total + '<div class="grid">' + cards.join('') + '</div>' + emptyCard;
+}
+
+/* ---------- 라우팅·렌더 ---------- */
+function render(){
+  const DB = window.DB;
+  if (!DB) return;
+  const h = (location.hash || '#/company').replace(/^#\/?/, '').split('/');
+  const y = window.scrollY;
+  const rk = h[0] === 'ranking';
+  $('#tab-rk').className = rk ? 'on' : ''; $('#tab-co').className = rk ? '' : 'on';
+  rk ? renderRanking(DB) : renderCompany(DB, h[1] || (DB.companies[0] || {}).id);
+  window.scrollTo(0, y);
+  $('#foot').textContent = (DB.meta.note || '') + ' 5점이 좋음. 출처 가중치: ' + Object.entries(DB.meta.sourceWeights || {}).map(([k,v]) => k + ' ' + v).join(', ') + '.';
+}
+function setStatus(){
+  const DB = window.DB;
+  const up = DB && DB.meta && DB.meta.updated ? DB.meta.updated.replace('T', ' ').slice(5, 16) : '?';
+  const t = lastCheck ? lastCheck.toTimeString().slice(0, 5) : '';
+  $('#st').innerHTML = (flash ? '<span class="new">새 내용 반영</span> · ' : '') + (failed ? '<b style="color:var(--l1)">불러오기 실패</b> · ' : '') + '업데이트 ' + esc(up) + ' · ' + t + ' 확인<button type="button" id="rl">새로고침</button>';
+  $('#rl').onclick = () => poll(true);
+}
+function accept(data, initial){
+  lastCheck = new Date();
+  const j = JSON.stringify(data);
+  flash = false;
+  if (j !== lastJson){ flash = !initial && lastJson !== ''; lastJson = j; window.DB = data; render(); }
+  setStatus();
+}
+window.addEventListener('hashchange', render);
+
+/* ---------- 로컬(Mac 파일): db.js 직접 읽기 ---------- */
+function pollLocal(){
+  const olds = document.querySelectorAll('script[data-db]');
+  const s = document.createElement('script');
+  s.src = 'db.js?t=' + Date.now(); s.dataset.db = '1';
+  const prev = window.DB; window.DB = undefined;
+  s.onload = () => { olds.forEach(o => o.remove()); if (window.DB){ failed = false; const d = window.DB; window.DB = prev; accept(d, !prev); } else { window.DB = prev; failed = true; lastCheck = new Date(); setStatus(); } };
+  s.onerror = () => { s.remove(); window.DB = prev; failed = true; lastCheck = new Date(); setStatus(); };
+  document.body.appendChild(s);
+}
+
+/* ---------- 게시판(웹): 암호화 파일 받아 이 기기에서 풀기 ---------- */
+let PW = null, KEY = null, KEYSALT = null, lastCt = '', lastVer = '';
+const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function deriveKey(pw, salt, iter){
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: b64(salt), iterations: iter }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+}
+async function fetchBlob(){
+  const r = await fetch('data.enc.json?t=' + Date.now(), { cache: 'no-store' });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+async function openBlob(blob){
+  if (!KEY || KEYSALT !== blob.salt){ KEY = await deriveKey(PW, blob.salt, blob.iter); KEYSALT = blob.salt; }
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(blob.iv) }, KEY, b64(blob.ct));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+async function pollHosted(force){
+  if (!PW) return;
+  try {
+    const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+    if (r.ok){ const v = await r.json(); if (!force && v.h && v.h === lastVer && window.DB){ failed = false; lastCheck = new Date(); setStatus(); return; } lastVer = v.h || ''; }
+  } catch(e){}
+  let blob;
+  try { blob = await fetchBlob(); } catch(e){ failed = true; lastCheck = new Date(); if (window.DB) setStatus(); return; }
+  failed = false;
+  if (!force && blob.ct === lastCt){ lastCheck = new Date(); setStatus(); return; }
+  try { const d = await openBlob(blob); lastCt = blob.ct; accept(d, !window.DB); }
+  catch(e){ KEY = null; showLock('비밀번호가 맞지 않아요.'); }
+}
+function showLock(msg){ $('#lock').hidden = false; $('#err').textContent = msg || ''; setTimeout(() => $('#pw').focus(), 50); }
+$('#lockf').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const pw = $('#pw').value.trim(); if (!pw) return;
+  $('#unlockBtn').textContent = '여는 중…'; $('#err').textContent = '';
+  PW = pw; KEY = null; lastCt = '';
+  try {
+    const blob = await fetchBlob(); const d = await openBlob(blob); lastCt = blob.ct;
+    if ($('#remember').checked) localStorage.setItem('board_pw', pw); else sessionStorage.setItem('board_pw', pw);
+    $('#lock').hidden = true; accept(d, true);
+  } catch(e){ PW = null; KEY = null; $('#err').textContent = (e && /HTTP/.test(e.message)) ? '파일을 못 불러왔어요(' + e.message + ').' : '비밀번호가 맞지 않아요.'; }
+  $('#unlockBtn').textContent = '열기';
+});
+
+function poll(force){ HOSTED ? pollHosted(force) : pollLocal(); }
+if (HOSTED){
+  if (!window.crypto || !crypto.subtle){ showLock('이 브라우저는 암호 해제를 지원하지 않아요(https 필요).'); }
+  else {
+    PW = localStorage.getItem('board_pw') || sessionStorage.getItem('board_pw');
+    if (PW) pollHosted(true); else showLock();
+  }
+} else {
+  pollLocal();
+}
+// 계속 확인하지 않는다: 페이지를 열 때, 다시 화면에 돌아올 때, '새로고침'을 누를 때만 버전을 확인한다.
+document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(false); });
+window.addEventListener('pageshow', e => { if (e.persisted) poll(false); });
+})();
+</script>
+</body>
+</html>
