@@ -135,6 +135,12 @@ header.top .st .new{color:var(--accent);font-weight:700}
 .sm .bar{height:10px;border-radius:5px;background:var(--track);position:relative;overflow:hidden}
 .sm .bar b{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:var(--accent)}
 .sm .v{text-align:right;font-weight:800;font-variant-numeric:tabular-nums;font-size:14px}
+.sm{cursor:pointer;border-radius:8px;-webkit-tap-highlight-color:transparent}
+.sm.pick{background:var(--accent-soft);box-shadow:0 0 0 4px var(--accent-soft)}
+.sm.pick .lb,.sm.pick .v{color:var(--accent)}
+.tag.pick{background:var(--accent-soft);color:var(--ink);font-weight:800;box-shadow:inset 0 0 0 1.5px var(--accent)}
+.tag.match{background:var(--accent);color:#fff;font-weight:800}
+.pickNote{font-size:13.5px;color:var(--ink2);font-weight:600;margin:0 2px 10px}
 .sm.zero{opacity:.45}
 .sm.zero .v{font-weight:600}
 .bg{padding:14px 16px}
@@ -221,7 +227,9 @@ function verdict(o){
 }
 function dday(d){
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d || '')) return '';
-  const n = Math.ceil((new Date(d + 'T23:59:59+09:00') - Date.now()) / 86400000);
+  // 한국 날짜 기준 달력 일수 차이(마감 당일 D-day, 내일 마감 D-1)
+  const today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+  const n = Math.round((Date.parse(d + 'T00:00:00Z') - Date.parse(today + 'T00:00:00Z')) / 86400000);
   return n < 0 ? '마감' : (n === 0 ? 'D-day' : 'D-' + n);
 }
 const personName = (DB, pid) => { const p = DB.people.find(x => x.id === pid); return p ? (p.korName ? p.korName + '님' : p.name) : ''; };
@@ -382,7 +390,7 @@ function renderRanking(DB){
 }
 
 /* ---------- 화면 C: 대기업 공고 ---------- */
-let bgField = '', bgStack = '';
+let bgField = '', bgStacks = [];
 const openBg = {};
 const isDate = d => /^\d{4}-\d{2}-\d{2}$/.test(d || '');
 const bgPast = b => isDate(b.deadline) && dday(b.deadline) === '마감';
@@ -394,6 +402,10 @@ function bgSort(a, b){
   const da = isDate(a.deadline) ? a.deadline : '9999', db = isDate(b.deadline) ? b.deadline : '9999';
   return da.localeCompare(db);
 }
+function toggleStack(id){
+  bgStacks = bgStacks.includes(id) ? bgStacks.filter(x => x !== id) : bgStacks.concat(id);
+  try { history.replaceState(null, '', '#/bigco' + (bgStacks.length ? '?stacks=' + bgStacks.join(',') : '')); } catch (e) {}
+}
 function renderBigco(DB){
   $('#wrap').classList.remove('wide');
   const all = DB.bigco || [];
@@ -402,7 +414,8 @@ function renderBigco(DB){
   const sname = id => { const s = stacks.find(x => x.id === id); return s ? s.short : id; };
   const fields = [...new Set(all.map(b => b.field).filter(Boolean))];
   if (bgField && !fields.includes(bgField)) bgField = '';
-  const chip = (kind, val, label, n) => '<button type="button" class="chip' + ((kind === 'f' ? bgField : bgStack) === val ? ' on' : '') + '" data-k="' + kind + '" data-v="' + esc(val) + '">' + esc(label) + '<span class="b">' + n + '</span></button>';
+  bgStacks = bgStacks.filter(id => stacks.some(s => s.id === id));
+  const chip = (kind, val, label, n) => '<button type="button" class="chip' + ((kind === 'f' ? bgField === val : (val === '' ? !bgStacks.length : bgStacks.includes(val))) ? ' on' : '') + '" data-k="' + kind + '" data-v="' + esc(val) + '">' + esc(label) + '<span class="b">' + n + '</span></button>';
   const fChips = '<div class="chips">' + chip('f', '', '전체', all.length) + fields.map(f => chip('f', f, f, all.filter(b => b.field === f).length)).join('') + '</div>';
   const sChips = '<div class="chips">' + chip('s', '', '스택 전체', all.length) + stacks.map(s => chip('s', s.id, s.short, all.filter(b => (b.stacks || []).includes(s.id)).length)).join('') + '</div>';
   // 스택 지도: 열린(마감 안 지난, 상태 열림) 공고 수
@@ -410,8 +423,11 @@ function renderBigco(DB){
   const cnt = stacks.map(s => ({ s, n: live.filter(b => (b.stacks || []).includes(s.id)).length }));
   const mx = Math.max(1, ...cnt.map(c => c.n));
   const map = '<div class="card"><h2>내 스택 지도<small>지금 열린 공고 ' + live.length + '건 · 흐린 줄 = 쌓을 자리가 비어 있음</small></h2>'
-    + cnt.map(c => '<div class="sm' + (c.n ? '' : ' zero') + '"><div class="lb">' + esc(c.s.short) + '</div><div class="bar"><b style="width:' + (c.n / mx * 100).toFixed(0) + '%"></b></div><div class="v">' + c.n + '</div></div>').join('') + '</div>';
-  const list = all.filter(b => (!bgField || b.field === bgField) && (!bgStack || (b.stacks || []).includes(bgStack))).sort(bgSort);
+    + cnt.map(c => '<div class="sm' + (c.n ? '' : ' zero') + (bgStacks.includes(c.s.id) ? ' pick' : '') + '" data-s="' + esc(c.s.id) + '"><div class="lb">' + esc(c.s.short) + '</div><div class="bar"><b style="width:' + (c.n / mx * 100).toFixed(0) + '%"></b></div><div class="v">' + c.n + '</div></div>').join('') + '</div>';
+  const hit = b => (b.stacks || []).filter(id => bgStacks.includes(id)).length;
+  const list = all.filter(b => (!bgField || b.field === bgField) && (!bgStacks.length || hit(b) > 0)).sort((a, b) => (bgStacks.length ? hit(b) - hit(a) : 0) || bgSort(a, b));
+  const note = bgStacks.length ? '<div class="pickNote">고른 스택 ' + bgStacks.length + '개 · 하나라도 겹치는 공고 ' + list.length + '건 · 많이 겹치는 순</div>' : '';
+  const badge = b => bgStacks.length >= 2 ? '<span class="tag match">고른 스택 ' + hit(b) + '/' + bgStacks.length + ' 일치</span>' : '';
   const cards = list.map(b => {
     const past = bgPast(b), dd = dday(b.deadline);
     const dl = isDate(b.deadline) ? (past ? '마감' : b.deadline.slice(5) + (dd ? ' ' + dd : '')) : (b.deadline || '미확인');
@@ -423,17 +439,18 @@ function renderBigco(DB){
       + '<div class="t1"><span class="pr ' + esc(b.priority) + '">' + esc(b.priority) + '</span>' + esc(b.company) + (b.group && b.group !== b.company ? ' · ' + esc(b.group) : '') + '</div>'
       + '<div class="t2">' + esc(b.title) + '</div>'
       + '<div class="t3">' + [b.type, b.location].filter(Boolean).map(esc).join(' · ') + ' · <b>' + esc(dl) + '</b></div>'
-      + '<div class="tags">' + (b.status === '예정' ? '<span class="tag gray">예정</span>' : '') + grad + vf
-      + (b.stacks || []).map(id => '<span class="tag">' + esc(sname(id)) + '</span>').join('') + '</div>'
+      + '<div class="tags">' + (b.status === '예정' ? '<span class="tag gray">예정</span>' : '') + grad + vf + badge(b)
+      + (b.stacks || []).map(id => '<span class="tag' + (bgStacks.includes(id) ? ' pick' : '') + '">' + esc(sname(id)) + '</span>').join('') + '</div>'
       + (b.whyWant ? '<div class="why">' + esc(b.whyWant) + '</div>' : '')
       + '<div class="det">' + (det || '<div>자세한 내용 없음</div>') + '</div>'
       + '<div class="acts"><button type="button" class="more">자세히</button><a href="' + esc(b.url) + '" target="_blank" rel="noopener noreferrer">공고 열기</a></div></div>';
   }).join('');
-  $('#app').innerHTML = fChips + sChips + map + (cards || '<div class="empty">이 조건의 공고가 없어요</div>');
+  $('#app').innerHTML = fChips + sChips + note + map + (cards || '<div class="empty">이 조건의 공고가 없어요</div>');
   document.querySelectorAll('.chip[data-k]').forEach(c => c.addEventListener('click', () => {
-    if (c.dataset.k === 'f') bgField = c.dataset.v; else bgStack = c.dataset.v;
+    if (c.dataset.k === 'f') bgField = c.dataset.v; else if (c.dataset.v === '') bgStacks = []; else toggleStack(c.dataset.v);
     renderBigco(window.DB);
   }));
+  document.querySelectorAll('.sm[data-s]').forEach(r => r.addEventListener('click', () => { toggleStack(r.dataset.s); renderBigco(window.DB); }));
   document.querySelectorAll('.bg .more').forEach(btn => btn.addEventListener('click', () => {
     const el = btn.closest('.bg'), k = el.dataset.b; openBg[k] = !openBg[k]; el.classList.toggle('open', openBg[k]);
     btn.textContent = openBg[k] ? '접기' : '자세히';
@@ -445,7 +462,9 @@ function renderBigco(DB){
 function render(){
   const DB = window.DB;
   if (!DB) return;
-  const h = (location.hash || '#/company').replace(/^#\/?/, '').split('/');
+  const hq = (location.hash || '#/company').replace(/^#\/?/, '').split('?');
+  const h = hq[0].split('/');
+  if (h[0] === 'bigco' && hq[1]) { const m = /(?:^|&)stacks=([^&]*)/.exec(hq[1]); if (m) bgStacks = decodeURIComponent(m[1]).split(',').filter(Boolean); }
   const y = window.scrollY;
   const rk = h[0] === 'ranking', bg = h[0] === 'bigco';
   $('#tab-rk').className = rk ? 'on' : ''; $('#tab-bg').className = bg ? 'on' : ''; $('#tab-co').className = (rk || bg) ? '' : 'on';
