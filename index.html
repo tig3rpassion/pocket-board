@@ -38,8 +38,8 @@ header.top .ttl{font-size:19px;font-weight:800;letter-spacing:-.3px}
 header.top .st{font-size:12.5px;color:var(--ink3);text-align:right}
 header.top .st button{border:0;background:none;color:var(--accent);padding:0 0 0 6px;font-size:12.5px}
 header.top .st .new{color:var(--accent);font-weight:700}
-.seg{position:sticky;top:0;z-index:5;display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--soft);padding:4px;border-radius:12px;margin-bottom:12px}
-.seg a{text-align:center;padding:8px 0;border-radius:9px;color:var(--ink2);font-weight:700;font-size:15px}
+.seg{position:sticky;top:0;z-index:5;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:var(--soft);padding:4px;border-radius:12px;margin-bottom:12px}
+.seg a{text-align:center;padding:8px 0;border-radius:9px;color:var(--ink2);font-weight:700;font-size:14.5px;white-space:nowrap}
 .seg a.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
 .chips{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 10px;margin:0 -16px 4px;padding-left:16px;padding-right:16px;scrollbar-width:none}
 .chips::-webkit-scrollbar{display:none}
@@ -164,6 +164,8 @@ header.top .st .new{color:var(--accent);font-weight:700}
 .bg.open .det{display:block}
 .bg .det div{padding:5px 0;border-top:1px solid var(--line)}
 .bg .det b{color:var(--ink)}
+.bg .t2 small{font-size:13px;font-weight:600;color:var(--ink3)}
+.bg .why.est{color:var(--ink3);font-size:13.5px}
 .empty{padding:40px 10px;text-align:center;color:var(--ink3)}
 footer{font-size:12px;color:var(--ink3);padding:4px 4px 0}
 </style>
@@ -172,7 +174,7 @@ footer{font-size:12px;color:var(--ink3);padding:4px 4px 0}
 <div class="viz-root">
   <div class="wrap" id="wrap">
     <header class="top"><div class="ttl">판단 보드</div><div class="st" id="st">불러오는 중…</div></header>
-    <nav class="seg"><a href="#/company" id="tab-co">회사별</a><a href="#/ranking" id="tab-rk">랭킹</a><a href="#/bigco" id="tab-bg">대기업 공고</a></nav>
+    <nav class="seg"><a href="#/company" id="tab-co">회사별</a><a href="#/ranking" id="tab-rk">랭킹</a><a href="#/bigco" id="tab-bg">대기업 공고</a><a href="#/startups" id="tab-st">새 스타트업</a></nav>
     <main id="app"><div class="empty">불러오는 중…</div></main>
     <footer id="foot"></footer>
   </div>
@@ -392,6 +394,7 @@ function renderRanking(DB){
 /* ---------- 화면 C: 대기업 공고 ---------- */
 let bgField = '', bgStacks = [];
 const openBg = {};
+let stPost = '', stField = '', stContact = '';
 const isDate = d => /^\d{4}-\d{2}-\d{2}$/.test(d || '');
 const bgPast = b => isDate(b.deadline) && dday(b.deadline) === '마감';
 function bgSort(a, b){
@@ -458,6 +461,53 @@ function renderBigco(DB){
   document.querySelectorAll('.bg.open .more').forEach(b => b.textContent = '접기');
 }
 
+/* ---------- 새 스타트업(자동 수집) ---------- */
+const stDays = d => isDate(d) ? Math.floor((Date.now() - new Date(d + 'T00:00:00+09:00').getTime()) / 864e5) : null;
+function renderStartups(DB){
+  $('#wrap').classList.remove('wide');
+  const all = DB.pipeline || [];
+  if (!all.length){ $('#app').innerHTML = '<div class="empty">아직 자동 수집된 스타트업이 없어요. 월·목에 모읍니다.</div>'; return; }
+  const fields = [...new Set(all.map(x => x.field).filter(Boolean))];
+  const cstat = x => (x.contact && x.contact.status) || '없음';
+  const stats = [...new Set(all.map(cstat))];
+  if (stField && !fields.includes(stField)) stField = '';
+  if (stContact && !stats.includes(stContact)) stContact = '';
+  const chip = (kind, val, label, n, on) => '<button type="button" class="chip' + (on ? ' on' : '') + '" data-sk="' + kind + '" data-v="' + esc(val) + '">' + esc(label) + '<span class="b">' + n + '</span></button>';
+  const nPost = all.filter(x => x.hasPosting).length;
+  const c1 = '<div class="chips">' + chip('p', '', '전체', all.length, !stPost) + chip('p', 'y', '공고 있음', nPost, stPost === 'y') + chip('p', 'n', '공고 없음', all.length - nPost, stPost === 'n') + '</div>';
+  const c2 = '<div class="chips">' + chip('f', '', '분야 전체', all.length, !stField) + fields.map(f => chip('f', f, f, all.filter(x => x.field === f).length, stField === f)).join('') + '</div>';
+  const c3 = '<div class="chips">' + chip('c', '', '연락 전체', all.length, !stContact) + stats.map(c => chip('c', c, c, all.filter(x => cstat(x) === c).length, stContact === c)).join('') + '</div>';
+  const list = all.filter(x => (!stPost || (stPost === 'y') === !!x.hasPosting) && (!stField || x.field === stField) && (!stContact || cstat(x) === stContact))
+    .sort((a, b) => (b.interest || 0) - (a.interest || 0) || String(b.firstSeen || '').localeCompare(String(a.firstSeen || '')));
+  const cards = list.map(x => {
+    const dd = stDays(x.firstSeen);
+    const seen = dd == null ? '' : dd <= 0 ? '오늘 처음 봄' : dd + '일 전 처음 봄';
+    const posts = (x.postings || []).map(p => '<div><b>공고</b> · <a href="' + esc(p.url) + '" target="_blank" rel="noopener noreferrer">' + esc(p.title) + '</a>' + (p.deadline ? ' (' + esc(p.deadline) + ')' : '') + '</div>').join('');
+    const src = (x.source || []).map(s => '<a href="' + esc(s.url) + '" target="_blank" rel="noopener noreferrer">' + esc(s.what || '출처') + '</a>').join(' · ');
+    const det = [['투자', x.funding], ['규모', x.headcount], ['위치', x.office], ['메모', x.note]].filter(r => r[1]).map(r => '<div><b>' + r[0] + '</b> · ' + esc(r[1]) + '</div>').join('') + posts + (src ? '<div><b>근거</b> · ' + src + '</div>' : '');
+    const grad = x.gradOk === true ? '<span class="tag ok">졸업예정 가능</span>' : x.gradOk === false ? '<span class="tag warn">졸업예정 불가</span>' : '';
+    return '<div class="card bg' + (openBg['st' + x.id] ? ' open' : '') + '" data-b="st' + esc(x.id) + '">'
+      + '<div class="t1"><span class="pr">' + esc(x.interest || '?') + '</span>' + esc(x.field || '') + (seen ? ' · ' + esc(seen) : '') + '</div>'
+      + '<div class="t2">' + esc(x.name) + '</div>'
+      + (x.oneLine ? '<div class="t3">' + esc(x.oneLine) + '</div>' : '')
+      + '<div class="tags"><span class="tag ' + (x.hasPosting ? 'on' : 'gray') + '">' + (x.hasPosting ? '공고 ' + (x.postings || []).length + '건' : '공고 없음') + '</span>' + grad + '<span class="tag ' + (cstat(x) === '없음' ? 'gray' : 'pick') + '">연락 ' + esc(cstat(x)) + '</span></div>'
+      + (x.interestWhy ? '<div class="why est">' + esc(x.interestWhy) + '</div>' : '')
+      + '<div class="det">' + (det || '<div>자세한 내용 없음</div>') + '</div>'
+      + '<div class="acts"><button type="button" class="more">자세히</button>' + (x.homepage ? '<a href="' + esc(x.homepage) + '" target="_blank" rel="noopener noreferrer">홈페이지</a>' : '') + '</div></div>';
+  }).join('');
+  $('#app').innerHTML = c1 + c2 + c3 + '<div class="pickNote">' + list.length + '곳 · 관심도 높은 순(원 안 숫자, [추론] 포함)</div>' + (cards || '<div class="empty">이 조건의 스타트업이 없어요</div>');
+  document.querySelectorAll('.chip[data-sk]').forEach(c => c.addEventListener('click', () => {
+    const k = c.dataset.sk, v = c.dataset.v;
+    if (k === 'p') stPost = v; else if (k === 'f') stField = v; else stContact = v;
+    renderStartups(window.DB);
+  }));
+  document.querySelectorAll('.bg .more').forEach(btn => btn.addEventListener('click', () => {
+    const el = btn.closest('.bg'), k = el.dataset.b; openBg[k] = !openBg[k]; el.classList.toggle('open', openBg[k]);
+    btn.textContent = openBg[k] ? '접기' : '자세히';
+  }));
+  document.querySelectorAll('.bg.open .more').forEach(b => b.textContent = '접기');
+}
+
 /* ---------- 라우팅·렌더 ---------- */
 function render(){
   const DB = window.DB;
@@ -466,11 +516,11 @@ function render(){
   const h = hq[0].split('/');
   if (h[0] === 'bigco' && hq[1]) { const m = /(?:^|&)stacks=([^&]*)/.exec(hq[1]); if (m) bgStacks = decodeURIComponent(m[1]).split(',').filter(Boolean); }
   const y = window.scrollY;
-  const rk = h[0] === 'ranking', bg = h[0] === 'bigco';
-  $('#tab-rk').className = rk ? 'on' : ''; $('#tab-bg').className = bg ? 'on' : ''; $('#tab-co').className = (rk || bg) ? '' : 'on';
-  bg ? renderBigco(DB) : rk ? renderRanking(DB) : renderCompany(DB, h[1] || (DB.companies[0] || {}).id);
+  const rk = h[0] === 'ranking', bg = h[0] === 'bigco', st = h[0] === 'startups';
+  $('#tab-rk').className = rk ? 'on' : ''; $('#tab-bg').className = bg ? 'on' : ''; $('#tab-st').className = st ? 'on' : ''; $('#tab-co').className = (rk || bg || st) ? '' : 'on';
+  st ? renderStartups(DB) : bg ? renderBigco(DB) : rk ? renderRanking(DB) : renderCompany(DB, h[1] || (DB.companies[0] || {}).id);
   window.scrollTo(0, y);
-  $('#foot').textContent = bg ? '대기업 공고는 확인 수준(본문·목록·미확인)을 함께 봐야 해요. 스택 지도는 지금 열린 공고 기준.' : (DB.meta.note || '') + ' 5점이 좋음. 출처 가중치: ' + Object.entries(DB.meta.sourceWeights || {}).map(([k,v]) => k + ' ' + v).join(', ') + '.';
+  $('#foot').textContent = st ? '새 스타트업은 월·목 자동 수집. 관심도는 [추론]이며, 공고 없는 곳은 팀에 관심이 있을 만한 곳입니다.' : bg ? '대기업 공고는 확인 수준(본문·목록·미확인)을 함께 봐야 해요. 스택 지도는 지금 열린 공고 기준.' : (DB.meta.note || '') + ' 5점이 좋음. 출처 가중치: ' + Object.entries(DB.meta.sourceWeights || {}).map(([k,v]) => k + ' ' + v).join(', ') + '.';
 }
 function setStatus(){
   const DB = window.DB;
